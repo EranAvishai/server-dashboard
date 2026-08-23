@@ -470,6 +470,38 @@ app.use((req, res) => {
   res.sendFile(path.join(FRONTEND_DIST, "index.html"));
 });
 
-startBackgroundRefresh().then(() =>
-  app.listen(PORT, () => console.log(`Dashboard on http://127.0.0.1:${PORT}`))
-);
+const server = express.Server || require("http").Server;
+
+startBackgroundRefresh().then(() => {
+  const httpServer = app.listen(PORT, "127.0.0.1", () => {
+    console.log(`Dashboard on http://127.0.0.1:${PORT}`);
+  });
+
+  // Allow port reuse after restart
+  httpServer.on("error", (err) => {
+    if (err.code === "EADDRINUSE") {
+      console.error(`Port ${PORT} already in use.`);
+      console.error(`Kill it with: lsof -i :${PORT} -t | xargs kill -9`);
+      console.error(`Or use a different port: PORT=8788 node server.js`);
+      process.exit(1);
+    }
+    throw err;
+  });
+
+  // Graceful shutdown on signals
+  process.on("SIGINT", () => {
+    console.log("\nShutting down gracefully...");
+    httpServer.close(() => {
+      console.log("Server closed");
+      process.exit(0);
+    });
+    setTimeout(() => {
+      console.error("Forced shutdown");
+      process.exit(1);
+    }, 5000);
+  });
+
+  process.on("SIGTERM", () => {
+    httpServer.close(() => process.exit(0));
+  });
+});
