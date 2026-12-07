@@ -24,7 +24,7 @@
     <key>STREAMIO_PORT</key>
     <string>11470</string>
     <key>TV_IP</key>
-    <string>192.168.1.110</string>
+    <string>192.168.1.105</string>
   </dict>
 
   <key>RunAtLoad</key>

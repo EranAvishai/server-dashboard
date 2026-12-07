@@ -1,6 +1,7 @@
 const express = require("express");
 const path    = require("path");
 const { exec, execSync } = require("child_process");
+const { parseNettopOutput, selectServerPid } = require("./nettop-parser");
 
 const app = express();
 const PORT = process.env.PORT || 8787;
@@ -9,7 +10,7 @@ const ADGUARD_BASE  = process.env.ADGUARD_BASE   || "http://127.0.0.1:3000";
 const ADGUARD_USER  = process.env.ADGUARD_USER   || "";
 const ADGUARD_PASS  = process.env.ADGUARD_PASS   || "";
 const STREAMIO_PORT = process.env.STREAMIO_PORT  || "11470";
-const TV_IP         = process.env.TV_IP          || "192.168.1.110";
+const TV_IP         = process.env.TV_IP          || "192.168.1.105";
 const FRONTEND_DIST = path.join(__dirname, "..", "frontend", "dist");
 
 // ─── Caches ───────────────────────────────────────────────────────────────────
@@ -209,27 +210,30 @@ async function getLsofLines() {
   } catch { lsofCache = { ts: Date.now(), data: [] }; return []; }
 }
 
-// ─── nettop (cached) — TWO samples for real rate, scoped to Stremio PID ────────
+// ─── nettop (cached) — sample the Stremio streaming-server process ─────────────
 async function sampleExternalRateMbps() {
   if (nettopCache.data !== null && Date.now() - nettopCache.ts < NETTOP_TTL_MS) return nettopCache.data;
   try {
-    const pidOut = await new Promise(resolve => {
-      exec("pgrep -x Stremio || pgrep -x stremio", { timeout: 3000 }, (_, out) => resolve(out || ""));
+    // Stremio's GUI process does not own the streaming socket on current builds;
+    // the bundled Node server listening on STREAMIO_PORT carries the video traffic.
+    const listenerOut = await new Promise(resolve => {
+      exec(`lsof -nP -t -iTCP:${STREAMIO_PORT} -sTCP:LISTEN`, { timeout: 3000 }, (_, out) => resolve(out || ""));
     });
-    const pid = pidOut.trim().split("\n")[0];
+    let pid = selectServerPid(listenerOut);
+
+    // Keep compatibility with installs where the Stremio listener is not visible.
+    if (!pid) {
+      const pidOut = await new Promise(resolve => {
+        exec("pgrep -x Stremio || pgrep -x stremio", { timeout: 3000 }, (_, out) => resolve(out || ""));
+      });
+      pid = selectServerPid(pidOut);
+    }
     if (!pid) { nettopCache = { ts: Date.now(), data: 0 }; return 0; }
 
     const { stdout } = await execPromise(
       `nettop -P -L 2 -s 1 -J bytes_in,bytes_out -p ${pid} 2>/dev/null`, 15000
     );
-    const lines = stdout.split("\n").filter(l => l.includes(","));
-    const deltaLine = lines[lines.length - 1] || "";
-    let totalBytes = 0;
-    for (const col of deltaLine.split(",")) {
-      const t = col.trim();
-      if (/^[0-9]+$/.test(t)) { totalBytes += Number(t); break; }
-    }
-    const mbps = Number(((totalBytes * 8) / 1_000_000).toFixed(2));
+    const mbps = parseNettopOutput(stdout);
     nettopCache = { ts: Date.now(), data: mbps };
     return mbps;
   } catch { nettopCache = { ts: Date.now(), data: 0 }; return 0; }
