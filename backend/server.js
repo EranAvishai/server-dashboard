@@ -1,7 +1,7 @@
 const express = require("express");
 const path    = require("path");
 const { exec, execSync } = require("child_process");
-const { parseNettopOutput, selectServerPid } = require("./nettop-parser");
+const { parseNettopOutput, selectServerPid, hasStreamingTraffic } = require("./nettop-parser");
 
 const app = express();
 const PORT = process.env.PORT || 8787;
@@ -386,7 +386,7 @@ async function refreshPlayback() {
     //      (content may be buffered — Stremio serves via HTTP to the TV even when
     //       BitTorrent wires are idle and nettop reads 0)
     const hasActiveTorrent = stremioStats?.active != null && !stremioStats.active.paused;
-    const tvStreaming = tv.active > 0 && (mbps > 2 || hasActiveTorrent);
+    const tvStreaming = tv.active > 0 && (hasStreamingTraffic(mbps) || hasActiveTorrent);
 
     let overall = "Idle";
     if (tvStreaming) {

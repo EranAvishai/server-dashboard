@@ -22,4 +22,9 @@ function selectServerPid(listenerOutput, fallbackOutput = "") {
   return null;
 }
 
-module.exports = { parseNettopOutput, selectServerPid };
+function hasStreamingTraffic(mbps) {
+  const rate = Number(mbps);
+  return Number.isFinite(rate) && rate > 0.5;
+}
+
+module.exports = { parseNettopOutput, selectServerPid, hasStreamingTraffic };

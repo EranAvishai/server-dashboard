@@ -1,6 +1,6 @@
 const assert = require("node:assert/strict");
 const test = require("node:test");
-const { parseNettopOutput, selectServerPid } = require("../nettop-parser");
+const { parseNettopOutput, selectServerPid, hasStreamingTraffic } = require("../nettop-parser");
 
 test("computes Mbps from the difference between nettop byte counters", () => {
   const output = [
@@ -15,4 +15,8 @@ test("computes Mbps from the difference between nettop byte counters", () => {
 
 test("selects the PID owning the Stremio streaming listener", () => {
   assert.equal(selectServerPid("2573\n", "625\n"), "2573");
+});
+
+test("recognizes a low-rate stream below the old 2 Mbps cutoff", () => {
+  assert.equal(hasStreamingTraffic(1.868824), true);
 });
